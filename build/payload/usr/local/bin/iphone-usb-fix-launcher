@@ -1,0 +1,52 @@
+#!/bin/zsh
+
+set -u
+
+SCRIPT_PATH="/usr/local/bin/iphone-usb-fix.py"
+LOG_PATH="/tmp/iphone-usb-fix.log"
+VENDOR_DIR="/usr/local/libexec/iphone-usb-fix/vendor"
+INSTALLER_PATH="/usr/local/libexec/iphone-usb-fix/install-python3"
+
+typeset -A seen_candidates
+
+candidate_paths=(
+    "${IPHONE_USB_FIX_PYTHON:-}"
+    "$HOME/.pyenv/shims/python3"
+    "$HOME/miniconda3/bin/python3"
+    "$HOME/anaconda3/bin/python3"
+    "/opt/homebrew/bin/python3"
+    "/usr/local/bin/python3"
+    "/Library/Frameworks/Python.framework/Versions/Current/bin/python3"
+    "$(command -v python3 2>/dev/null || true)"
+    "/usr/bin/python3"
+)
+
+for candidate in "${candidate_paths[@]}"; do
+    if [[ -z "$candidate" || ! -x "$candidate" || -n "${seen_candidates[$candidate]:-}" ]]; then
+        continue
+    fi
+
+    seen_candidates[$candidate]=1
+    export IPHONE_USB_FIX_VENDOR_DIR="$VENDOR_DIR"
+    export PYTHONPATH="$VENDOR_DIR${PYTHONPATH:+:$PYTHONPATH}"
+    exec "$candidate" "$SCRIPT_PATH" "$@"
+done
+
+if [[ -x "$INSTALLER_PATH" ]]; then
+    "$INSTALLER_PATH" >/dev/null 2>&1 || true
+
+    for candidate in "${candidate_paths[@]}"; do
+        if [[ -z "$candidate" || ! -x "$candidate" || -n "${seen_candidates[$candidate]:-}" ]]; then
+            continue
+        fi
+
+        seen_candidates[$candidate]=1
+        export IPHONE_USB_FIX_VENDOR_DIR="$VENDOR_DIR"
+        export PYTHONPATH="$VENDOR_DIR${PYTHONPATH:+:$PYTHONPATH}"
+        exec "$candidate" "$SCRIPT_PATH" "$@"
+    done
+fi
+
+timestamp="$(date '+%Y-%m-%d %H:%M:%S')"
+echo "$timestamp ERROR No usable python3 interpreter found for iphone-usb-fix" >> "$LOG_PATH"
+exit 1

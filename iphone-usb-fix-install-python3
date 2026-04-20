@@ -1,0 +1,38 @@
+#!/bin/zsh
+
+set -u
+
+LOG_PATH="/tmp/iphone-usb-fix.log"
+
+log() {
+    local timestamp
+    timestamp="$(date '+%Y-%m-%d %H:%M:%S')"
+    echo "$timestamp $1" >> "$LOG_PATH"
+}
+
+if command -v python3 >/dev/null 2>&1; then
+    exit 0
+fi
+
+brew_path=""
+for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [[ -x "$candidate" ]]; then
+        brew_path="$candidate"
+        break
+    fi
+done
+
+if [[ -z "$brew_path" ]]; then
+    log "ERROR python3 not found and Homebrew is unavailable"
+    exit 1
+fi
+
+log "INFO python3 not found, attempting Homebrew install via $brew_path"
+
+if "$brew_path" install python >> "$LOG_PATH" 2>&1; then
+    log "INFO Homebrew python installation completed"
+    exit 0
+fi
+
+log "ERROR Homebrew python installation failed"
+exit 1

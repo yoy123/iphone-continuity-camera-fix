@@ -1,0 +1,69 @@
+#!/bin/zsh
+
+set -euo pipefail
+
+PLIST_PATH="/Library/LaunchAgents/com.local.iphone-usb-fix.plist"
+CC_KICK_PLIST="/Library/LaunchDaemons/com.local.iphone-cc-kick.plist"
+SCRIPT_PATH="/usr/local/bin/iphone-usb-fix.py"
+LAUNCHER_PATH="/usr/local/bin/iphone-usb-fix-launcher"
+RUNNER_PATH="/usr/local/bin/iphone-usb-fix-runner"
+CC_HOOK_DYLIB="/usr/local/lib/cc-wired-hook.dylib"
+CC_HOOK_INSTALLER="/usr/local/libexec/iphone-usb-fix/install-cc-hook.sh"
+PYTHON_INSTALLER="/usr/local/libexec/iphone-usb-fix/install-python3"
+VENDOR_DIR="/usr/local/libexec/iphone-usb-fix/vendor"
+LABEL="com.local.iphone-usb-fix"
+CC_KICK_LABEL="com.local.iphone-cc-kick"
+CCA_LABEL="com.apple.cmio.ContinuityCaptureAgent"
+
+chmod 644 "$PLIST_PATH"
+chown root:wheel "$PLIST_PATH"
+
+chmod 755 "$SCRIPT_PATH"
+chown root:wheel "$SCRIPT_PATH"
+
+chmod 755 "$LAUNCHER_PATH"
+chown root:wheel "$LAUNCHER_PATH"
+
+chmod 755 "$RUNNER_PATH"
+chown root:wheel "$RUNNER_PATH"
+
+chmod 644 "$CC_HOOK_DYLIB"
+chown root:wheel "$CC_HOOK_DYLIB"
+
+chmod 755 "$CC_HOOK_INSTALLER"
+chown root:wheel "$CC_HOOK_INSTALLER"
+
+chmod 755 "$PYTHON_INSTALLER"
+chown root:wheel "$PYTHON_INSTALLER"
+
+if [[ -d "$VENDOR_DIR" ]]; then
+    chown -R root:wheel "$VENDOR_DIR"
+    find "$VENDOR_DIR" -type d -exec chmod 755 {} +
+    find "$VENDOR_DIR" -type f -exec chmod 644 {} +
+    if [[ -f "$VENDOR_DIR/usb1/libusb-1.0.dylib" ]]; then
+        chmod 755 "$VENDOR_DIR/usb1/libusb-1.0.dylib"
+    fi
+fi
+
+chmod 644 "$CC_KICK_PLIST"
+chown root:wheel "$CC_KICK_PLIST"
+
+# Load the root CC kick daemon (WatchPaths on /tmp/iphone-cc-kick)
+launchctl bootout system "$CC_KICK_PLIST" >/dev/null 2>&1 || true
+launchctl bootstrap system "$CC_KICK_PLIST"
+
+console_user="$(stat -f %Su /dev/console)"
+
+if [[ -n "$console_user" && "$console_user" != "root" ]]; then
+    user_id="$(id -u "$console_user")"
+
+    launchctl asuser "$user_id" launchctl setenv DYLD_INSERT_LIBRARIES "$CC_HOOK_DYLIB" >/dev/null 2>&1 || true
+
+    launchctl bootout "gui/$user_id" "$PLIST_PATH" >/dev/null 2>&1 || true
+    launchctl bootstrap "gui/$user_id" "$PLIST_PATH"
+    launchctl enable "gui/$user_id/$LABEL"
+    launchctl kickstart -k "gui/$user_id/$CCA_LABEL" >/dev/null 2>&1 || true
+    launchctl kickstart -k "gui/$user_id/$LABEL" >/dev/null 2>&1 || true
+fi
+
+exit 0

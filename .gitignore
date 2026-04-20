@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.dylib
+*.pkg
+*.o
+build/pyinstaller/build/
+build/pyinstaller/dist/
+.DS_Store
